@@ -1,6 +1,8 @@
-import { RULES, SIM_SEED, SPECIES } from './config.js';
+import { RULES, SIM_SEED, SPECIES, WORLD } from './config.js';
 import { Engine } from './core/Engine.js';
+import { DecorSystem } from './entities/DecorSystem.js';
 import { FloraSystem } from './entities/FloraSystem.js';
+import { LeafFallSystem } from './entities/LeafFallSystem.js';
 import { Island } from './environment/Island.js';
 import { WeatherSystem } from './environment/WeatherSystem.js';
 import { Climate } from './simulation/Climate.js';
@@ -15,7 +17,7 @@ const MAX_VISUAL_SPEED = 3;
 const engine = new Engine(document.getElementById('app'));
 const climate = new Climate();
 const island = new Island(engine.scene, climate, SIM_SEED);
-engine.constrainCamera((x, z) => island.heightAt(x, z));
+engine.constrainCamera((x, z) => island.heightAt(x, z), 2.5, WORLD.islandRadius * 0.73);
 
 const store = new PlantStore(RULES.plantCapacity);
 const timeManager = new TimeManager();
@@ -29,6 +31,8 @@ const simulation = new SimulationManager({
 });
 
 const flora = new FloraSystem(engine.scene, SPECIES, RULES.plantCapacity);
+const leafFall = new LeafFallSystem(engine.scene);
+const decor = new DecorSystem(engine.scene, island, SIM_SEED);
 const weatherSystem = new WeatherSystem(engine);
 simulation.onLightning((target) => weatherSystem.strike(target));
 simulation.initialize();
@@ -36,11 +40,21 @@ simulation.initialize();
 const ui = new UIManager({ simulation, timeManager, store });
 flora.loadModels();
 
+{
+  const origSetSeed = simulation.setSeed.bind(simulation);
+  simulation.setSeed = (seed) => {
+    origSetSeed(seed);
+    decor.rebuild(simulation.seed);
+  };
+}
+
 engine.onFrame((delta, elapsed) => {
   simulation.update(delta);
   const visualDelta = simulation.paused ? 0 : delta * Math.min(simulation.speed, MAX_VISUAL_SPEED);
   weatherSystem.update(delta, visualDelta, simulation.weather);
+  island.tickWater(elapsed);
   flora.render(store, simulation.weather, elapsed);
+  leafFall.update(visualDelta, store, SPECIES, simulation.weather);
   ui.sync();
 });
 

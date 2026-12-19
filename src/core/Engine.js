@@ -9,7 +9,7 @@ export class Engine {
     this.frameCallbacks = new Set();
     this.groundHeight = () => 0;
     this.cameraClearance = 2.5;
-    this.maxTargetRadius = 35;
+    this.maxTargetRadius = 55;
 
     this.#createRenderer(container);
     this.#createScene();
@@ -24,7 +24,7 @@ export class Engine {
     this.frameCallbacks.add(callback);
   }
 
-  constrainCamera(groundHeightFn, clearance = 2.5, maxTargetRadius = 35) {
+  constrainCamera(groundHeightFn, clearance = 2.5, maxTargetRadius = 55) {
     this.groundHeight = groundHeightFn;
     this.cameraClearance = clearance;
     this.maxTargetRadius = maxTargetRadius;
@@ -54,12 +54,12 @@ export class Engine {
   #createScene() {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(SKY_COLOR);
-    this.scene.fog = new THREE.Fog(SKY_COLOR, 150, 380);
+    this.scene.fog = new THREE.Fog(SKY_COLOR, 180, 520);
   }
 
   #createCamera() {
-    this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 600);
-    this.camera.position.set(0, 55, 80);
+    this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 900);
+    this.camera.position.set(0, 72, 115);
   }
 
   #createControls() {
@@ -69,8 +69,8 @@ export class Engine {
     this.controls.screenSpacePanning = false;
     this.controls.maxPolarAngle = Math.PI * 0.47;
     this.controls.minPolarAngle = 0.1;
-    this.controls.minDistance = 12;
-    this.controls.maxDistance = 130;
+    this.controls.minDistance = 14;
+    this.controls.maxDistance = 200;
     this.controls.target.set(0, 0, 0);
   }
 
@@ -79,15 +79,15 @@ export class Engine {
     this.scene.add(this.hemi);
 
     this.sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
-    this.sun.position.set(60, 90, 40);
+    this.sun.position.set(90, 130, 55);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.camera.left = -75;
-    this.sun.shadow.camera.right = 75;
-    this.sun.shadow.camera.top = 75;
-    this.sun.shadow.camera.bottom = -75;
+    this.sun.shadow.camera.left = -110;
+    this.sun.shadow.camera.right = 110;
+    this.sun.shadow.camera.top = 110;
+    this.sun.shadow.camera.bottom = -110;
     this.sun.shadow.camera.near = 10;
-    this.sun.shadow.camera.far = 260;
+    this.sun.shadow.camera.far = 380;
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.05;
     this.scene.add(this.sun);

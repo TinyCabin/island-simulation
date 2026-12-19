@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MODELS, Stage } from '../config.js';
 import { F, STRIDE } from '../simulation/PlantStore.js';
+import { buildTreeParts, treeKindForSpecies } from './treeGeometries.js';
 
 const WHITE = new THREE.Color(1, 1, 1);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -61,6 +62,10 @@ export class FloraSystem {
   }
 
   async loadModels() {
+    // Proceduralne, bardziej szczegółowe drzewa — GLB opcjonalnie nadpisuje, gdy się uda
+    this.species.forEach((cfg, index) => {
+      this.#swapVisual(index, this.#createProceduralVisual(cfg));
+    });
     await Promise.all(this.species.map((cfg, index) => this.#loadSpecies(cfg, index)));
   }
 
@@ -133,14 +138,18 @@ export class FloraSystem {
       for (const part of visual.parts) {
         let matrix = this.matrix;
         let color = trunkColor;
-        if (part.kind !== 'trunk') {
+        if (part.kind === 'branch') {
+          // Gałęzie: kolor drewna, zawsze widoczne (także po zrzucie liści)
+          color = trunkColor;
+        } else if (part.kind === 'crown' || part.kind === 'whole') {
           color = crown;
           if (part.kind === 'crown' && stage !== Stage.SEED) {
-            // Skalowanie wokół środka korony: T(p) · S · T(-p)
-            this.cropScale.set(leaf * cx, leaf * cy, leaf * cz);
+            // Tylko ulistnienie znika — szkielet gałęzi zostaje
+            const breathe = 1 + 0.03 * Math.sin(elapsed * 1.3 + id * 0.5);
+            this.cropScale.set(leaf * cx * breathe, leaf * cy * breathe, leaf * cz * breathe);
             this.cropOffset.set(
               part.pivot.x * (1 - this.cropScale.x),
-              part.pivot.y * (1 - this.cropScale.y),
+              part.pivot.y * (1 - this.cropScale.y) + 0.01 * sway,
               part.pivot.z * (1 - this.cropScale.z),
             );
             this.local.compose(this.cropOffset, IDENTITY_QUAT, this.cropScale);
@@ -175,13 +184,36 @@ export class FloraSystem {
   }
 
   #createFallbackVisual(cfg) {
-    const geometry = new THREE.ConeGeometry(cfg.fallbackRadius, 1, 8);
-    geometry.translate(0, 0.5, 0);
-    const material = new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true });
-    return {
-      parts: [{ mesh: this.#createInstanced(geometry, material), kind: 'whole', pivot: new THREE.Vector3() }],
-      palette: createPalette(cfg.colors),
-    };
+    return this.#createProceduralVisual(cfg);
+  }
+
+  #createProceduralVisual(cfg) {
+    const { trunk, branches = [], crowns } = buildTreeParts(treeKindForSpecies(cfg));
+    const trunkMat = new THREE.MeshStandardMaterial({ roughness: 0.92, flatShading: true });
+    const branchMat = new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true });
+    const crownMat = new THREE.MeshStandardMaterial({ roughness: 0.78, flatShading: true });
+    const parts = [
+      {
+        mesh: this.#createInstanced(trunk, trunkMat),
+        kind: 'trunk',
+        pivot: trunk.boundingBox.getCenter(new THREE.Vector3()),
+      },
+    ];
+    for (const branch of branches) {
+      parts.push({
+        mesh: this.#createInstanced(branch, branchMat.clone()),
+        kind: 'branch',
+        pivot: branch.boundingBox.getCenter(new THREE.Vector3()),
+      });
+    }
+    for (const crown of crowns) {
+      parts.push({
+        mesh: this.#createInstanced(crown, crownMat.clone()),
+        kind: 'crown',
+        pivot: crown.boundingBox.getCenter(new THREE.Vector3()),
+      });
+    }
+    return { parts, palette: createPalette(cfg.colors) };
   }
 
   #loadGltf(url) {
@@ -190,6 +222,9 @@ export class FloraSystem {
   }
 
   async #loadSpecies(cfg, index) {
+    // Zostaw proceduralne modele — stare GLB są zbyt proste; ładuj GLB tylko gdy
+    // w configu ustawiono preferGltf (na przyszłość).
+    if (!MODELS[cfg.model]?.preferGltf) return;
     try {
       const model = MODELS[cfg.model];
       const gltf = await this.#loadGltf(model.url);
@@ -197,7 +232,7 @@ export class FloraSystem {
       if (parts.length === 0) throw new Error('Model nie zawiera siatek');
       this.#swapVisual(index, { parts, palette: createPalette(cfg.colors) });
     } catch (error) {
-      console.warn(`[FloraSystem] Model "${cfg.name}" niedostępny, używam geometrii zastępczej.`, error);
+      console.warn(`[FloraSystem] GLB "${cfg.name}" niedostępny — zostaje model proceduralny.`, error);
     }
   }
 
@@ -226,7 +261,10 @@ export class FloraSystem {
       material.color.set(0xffffff); // kolor całkowicie z koloru instancji (paleta gatunku)
       material.metalness = 0;
 
-      const kind = model.trunkMaterials.includes(source.name) ? 'trunk' : 'crown';
+      const matName = source?.name ?? '';
+      const isTrunk = (model.trunkMaterials ?? []).some((n) => matName === n || matName.includes(n));
+      // Kaktus/krzew bez bark → całość jako crown (skaluje z leaf) albo trunk gdy strategy none
+      const kind = isTrunk ? 'trunk' : 'crown';
       const pivot = geometry.boundingBox.getCenter(new THREE.Vector3());
       parts.push({ mesh: this.#createInstanced(geometry, material), kind, pivot });
     });

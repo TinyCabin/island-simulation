@@ -45,6 +45,7 @@ export class SimulationManager {
     this.climate.windSpeedAt = () => this.weather.windSpeed;
     this.climate.soilMoistureAt = () => this.weather.soilMoisture;
     this.climate.moistureBonusAt = (x, z) => this.island.moistureBonusAt(x, z);
+    this.climate.temperatureBonusAt = (x, z) => this.island.temperatureBonusAt(x, z);
   }
 
   get weather() {

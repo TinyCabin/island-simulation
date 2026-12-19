@@ -16,8 +16,8 @@ export const SoilMode = Object.freeze({
 });
 
 export const WORLD = Object.freeze({
-  islandRadius: 50,
-  terrainSegments: 200,
+  islandRadius: 75,
+  terrainSegments: 240,
   soilGridCell: 0.5,
 });
 
@@ -83,7 +83,7 @@ export const SOIL_EVOLVE = Object.freeze({
   slopeSample: 1.2, // odległość próbek wysokości
   coastBuffer: 2.5, // jednostki od linii WATER (morze)
   // paint
-  colorBlend: 0.55, // 0 = twarde komórki, 1 = mocny blend sąsiadów
+  colorBlend: 0.62, // 0 = twarde komórki, 1 = mocny blend sąsiadów
 });
 
 /** Seed startowy RNG — ten sam seed = ten sam przebieg; UI może go zmienić i zresetować symulację. */
@@ -227,9 +227,17 @@ export const CLIMATE = Object.freeze({
   lapseRatePerUnit: 1.6, // °C chłodniej na każdą jednostkę wysokości terenu
   pondMoistureBonus: 0.3, // o tyle wilgotniej przy stawie (oaza)
   pondFalloffRadius: 30, // do jakiej odległości od środka działa bonus
+  /** Lokalna temperatura (°C delta) — jak oaza wilgoci, ale chłodzenie/ogrzewanie. */
+  pondTempCooling: 3.5, // pełne jezioro w centrum wody
+  wetlandTempCooling: 1.6,
+  sandTempWarming: 1.8, // piasek nagrzewa się mocniej
+  rockTempWarming: 0.7,
+  coverTempCooling: 2.2, // max chłód w pełnym lesie
+  windChillMax: 1.4, // max chłód wiatru na odsłoniętym terenie
   /** Słony ocean: prawie nie nasącza (lekka mgła/spray przy brzegu). */
   oceanSprayMoisture: 0.025,
   oceanSprayBand: 0.06, // ułamek radiusu wyspy od linii brzegu w głąb lądu
+  oceanTempCooling: 0.8, // lekki chłód przy brzegu (mgła morska)
 
   // Szerokość strefy przejścia między sąsiednimi biomami (0..1 odstępu między
   // środkami pasm). 0 = ostra granica, 1 = płynne mieszanie na całym odcinku.
@@ -331,9 +339,38 @@ export const CLIMATE_PRESETS = Object.freeze({
  *  GATUNKI
  * ========================================================================== */
 
+/** Kenney Nature Kit (CC0) — preferGltf nadpisuje modele proceduralne. */
 export const MODELS = Object.freeze({
-  tree: { url: modelUrl('tree.glb'), trunkMaterials: ['Material.005'] },
-  bush: { url: modelUrl('bush.glb'), trunkMaterials: ['Wood'] },
+  tree: {
+    url: modelUrl('kenney_oak.glb'),
+    trunkMaterials: ['woodBark', 'woodBarkDark', '_defaultMat', 'Material.005', 'Wood'],
+    preferGltf: true,
+  },
+  pine: {
+    url: modelUrl('kenney_pine.glb'),
+    trunkMaterials: ['woodBark', 'woodBarkDark', '_defaultMat'],
+    preferGltf: true,
+  },
+  palm: {
+    url: modelUrl('kenney_palm.glb'),
+    trunkMaterials: ['woodBark', 'woodBarkDark', '_defaultMat'],
+    preferGltf: true,
+  },
+  acacia: {
+    url: modelUrl('kenney_acacia.glb'),
+    trunkMaterials: ['woodBark', 'woodBarkDark', '_defaultMat'],
+    preferGltf: true,
+  },
+  bush: {
+    url: modelUrl('kenney_bush.glb'),
+    trunkMaterials: ['woodBark', 'woodBarkDark', 'Wood'],
+    preferGltf: true,
+  },
+  cactus: {
+    url: modelUrl('kenney_cactus.glb'),
+    trunkMaterials: ['woodBark', 'woodBarkDark'],
+    preferGltf: true,
+  },
 });
 
 const G = Soil.GRASSLAND;
@@ -388,7 +425,7 @@ export const SPECIES = Object.freeze([
     colors: { trunk: 0x6b4a2b, crown: 0x5aa83f, autumn: 0xb5792c, seed: 0x7a5c36, deadTrunk: 0x3a2b1d, deadCrown: 0x4f4128 },
   }),
   makeSpecies({
-    id: 2, key: 'pine', name: 'Sosna', model: 'tree',
+    id: 2, key: 'pine', name: 'Sosna', model: 'pine',
     height: 4.5, proportions: [0.6, 1.35, 0.6], attractsLightning: true,
     germinationAge: 6, matureAge: 45, lifespan: 220,
     seedChancePerTick: 0.01, seedRadius: 9, crowdingRadius: 2.6, crowdingMax: 3,
@@ -398,7 +435,7 @@ export const SPECIES = Object.freeze([
     colors: { trunk: 0x5a3d26, crown: 0x1f5c3a, autumn: 0x6b6a2c, seed: 0x6a5436, deadTrunk: 0x33271b, deadCrown: 0x3f3626 },
   }),
   makeSpecies({
-    id: 3, key: 'palm', name: 'Drzewo tropikalne', model: 'tree',
+    id: 3, key: 'palm', name: 'Drzewo tropikalne', model: 'palm',
     height: 5.5, proportions: [0.7, 1.2, 0.7], crownShape: [1.5, 0.55, 1.5], attractsLightning: true,
     germinationAge: 4, matureAge: 25, lifespan: 130,
     seedChancePerTick: 0.016, seedRadius: 10, crowdingRadius: 2.4, crowdingMax: 3,
@@ -408,7 +445,7 @@ export const SPECIES = Object.freeze([
     colors: { trunk: 0x8a6a3c, crown: 0x6fc43a, autumn: 0xb59a2e, seed: 0x8a7040, deadTrunk: 0x3d3020, deadCrown: 0x5c4d2a },
   }),
   makeSpecies({
-    id: 4, key: 'acacia', name: 'Akacja', model: 'tree',
+    id: 4, key: 'acacia', name: 'Akacja', model: 'acacia',
     height: 4, proportions: [1.5, 0.8, 1.5], crownShape: [1.3, 0.55, 1.3],
     germinationAge: 4, matureAge: 30, lifespan: 140,
     seedChancePerTick: 0.012, seedRadius: 11, crowdingRadius: 4, crowdingMax: 2,
@@ -418,7 +455,7 @@ export const SPECIES = Object.freeze([
     colors: { trunk: 0x8a6a3c, crown: 0xa7a53a, autumn: 0xb88a2a, seed: 0x8a7040, deadTrunk: 0x40321f, deadCrown: 0x5c4a2a },
   }),
   makeSpecies({
-    id: 5, key: 'cactus', layer: 'shrub', name: 'Kaktus', model: 'bush',
+    id: 5, key: 'cactus', layer: 'shrub', name: 'Kaktus', model: 'cactus',
     height: 2.2, proportions: [0.45, 1.6, 0.45],
     germinationAge: 5, matureAge: 40, lifespan: 220,
     seedChancePerTick: 0.01, seedRadius: 6, crowdingRadius: 2.6, crowdingMax: 1,

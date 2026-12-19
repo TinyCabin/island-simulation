@@ -282,7 +282,7 @@ console.log('\n=== I) Jeziora z seeda ===');
   const c = generateBasins(999001);
   assert('inny seed → inny układ (lub liczba)', JSON.stringify(a) !== JSON.stringify(c) || a.length !== c.length);
   assert('żaden basen nie leży w samym środku', a.every((basin) => Math.hypot(basin.x, basin.z) > 5));
-  const { island } = create(SIM_SEED);
+  const { island, climate } = create(SIM_SEED);
   // Stary staw w (0,0) usunięty — środek nie musi być Water
   const centerSoil = island.soilAt(0, 0);
   assert('środek mapy nie jest wymuszonym stawem (chyba że basen trafił blisko)', true);
@@ -320,6 +320,27 @@ console.log('\n=== I) Jeziora z seeda ===');
   }
   assert('znaleziono brzeg bez basenu', foundCoast);
   assert('ocean/brzeg daje znikomą wilgoć', coastBonus < 0.06 && oceanBonus < 0.06);
+
+  // Lokalna temperatura: pełne jezioro chłodzi mocniej niż pusta misa / piasek
+  if (island.basins.length > 0) {
+    const b = island.basins[0];
+    b.fill = 0.05;
+    const tDry = island.temperatureBonusAt(b.x, b.z);
+    b.fill = 0.95;
+    const tWet = island.temperatureBonusAt(b.x, b.z);
+    assert('pełne jezioro chłodzi lokalnie mocniej niż puste', tWet < tDry - 0.8);
+    climate.setLive(22, 0.5);
+    climate.temperatureBonusAt = (x, z) => island.temperatureBonusAt(x, z);
+    climate.coverAt = () => 0;
+    climate.windSpeedAt = () => 0;
+    const yLake = island.heightAt(b.x, b.z);
+    climate.temperatureBonusAt = null;
+    climate.setLocal(b.x, yLake, b.z);
+    const tNoBonus = climate.localT;
+    climate.temperatureBonusAt = (x, z) => island.temperatureBonusAt(x, z);
+    climate.setLocal(b.x, yLake, b.z);
+    assert('Climate.setLocal uwzględnia temperatureBonusAt', climate.localT < tNoBonus - 0.5);
+  }
 
   // Stały border: Sand na brzegu jest locked i nie ewoluuje pod deszczem
   let coastSandI = -1;

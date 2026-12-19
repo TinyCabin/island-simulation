@@ -8,3 +8,6 @@ tools/test-out2.txt
 *.local
 .idea/
 .vscode/
+# Pełna paczka Kenney (329 modeli) — w repo tylko wybrane kenney_*.glb
+public/models/oga_nature/
+public/models/oga_nature.zip

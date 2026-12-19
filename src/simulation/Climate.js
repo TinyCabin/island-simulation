@@ -72,6 +72,8 @@ export class Climate {
     this.soilMoistureAt = null;
     /** @type {((x:number,z:number)=>number)|null} oaza od jezior/kałuż */
     this.moistureBonusAt = null;
+    /** @type {((x:number,z:number)=>number)|null} lokalna ΔT od wody/gleby (°C) */
+    this.temperatureBonusAt = null;
   }
 
   get key() {
@@ -96,11 +98,13 @@ export class Climate {
   }
 
   /**
-   * Lokalne warunki w punkcie: chłodniej na wzgórzach, wilgotniej przy stawie,
-   * + mikroklimat lasu, − wysuszanie wiatrem na odsłoniętym terenie.
+   * Lokalne warunki w punkcie:
+   * T — lapse wysokości + woda/gleba + cień lasu + lekki wind chill,
+   * M — oaza wody + mikroklimat lasu − wysuszanie wiatrem.
    */
   setLocal(x, y, z) {
     const wet = this.moistureBonusAt ? this.moistureBonusAt(x, z) : 0;
+    const tempBonus = this.temperatureBonusAt ? this.temperatureBonusAt(x, z) : 0;
     const cover = this.coverAt ? clamp01(this.coverAt(x, z)) : 0;
     const wind = this.windSpeedAt ? this.windSpeedAt() : 0;
     const globalSoil = this.soilMoistureAt ? this.soilMoistureAt() : this.params.moisture;
@@ -109,8 +113,15 @@ export class Climate {
     const bare = 1 - cover;
     const windNorm = clamp01(wind / WEATHER.windSpeedMax);
     const erosion = WEATHER.windErosionMax * bare * windNorm;
+    const shade = CLIMATE.coverTempCooling * cover;
+    const windChill = CLIMATE.windChillMax * bare * windNorm;
 
-    this.localT = this.params.temperature - CLIMATE.lapseRatePerUnit * Math.max(0, y);
+    this.localT = this.params.temperature
+      - CLIMATE.lapseRatePerUnit * Math.max(0, y)
+      + tempBonus
+      - shade
+      - windChill;
+    this.localT = Math.min(CLIMATE.temperature.max, Math.max(CLIMATE.temperature.min, this.localT));
     this.localM = clamp01(this.params.moisture + wet + coverBoost);
     this.localSoilM = clamp01(globalSoil + wet + coverBoost - erosion);
   }

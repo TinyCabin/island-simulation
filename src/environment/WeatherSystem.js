@@ -2,16 +2,20 @@ import * as THREE from 'three';
 
 const DROP_COUNT = 6000;
 const FLAKE_COUNT = 4000;
-const RAIN_AREA = 120;
-const RAIN_CEILING = 55;
+const RAIN_AREA = 180;
+const RAIN_CEILING = 65;
 const RAIN_FLOOR = 1;
 const BOLT_LIFETIME = 0.55;
 const FLASH_PEAK = 6000;
 
 const SKY_CLEAR = new THREE.Color(0x8ec5ee);
+const SKY_ARID = new THREE.Color(0xc9b896);
+const SKY_HUMID = new THREE.Color(0x6eafd9);
+const SKY_COLD = new THREE.Color(0xb9c8d8);
 const SKY_STORM = new THREE.Color(0x56606b);
 const SKY_SNOW = new THREE.Color(0xb8c5d4);
 const FLASH_SKY = new THREE.Color(0xffffff);
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const randomIn = (min, max) => min + Math.random() * (max - min);
@@ -48,7 +52,7 @@ export class WeatherSystem {
     this.#updateRain(simDelta, weather);
     this.#updateSnow(simDelta, weather);
     this.#updateLightning(delta);
-    this.#updateAtmosphere();
+    this.#updateAtmosphere(weather);
   }
 
   strike(target) {
@@ -198,16 +202,36 @@ export class WeatherSystem {
     this.snowAttribute.needsUpdate = true;
   }
 
-  #updateAtmosphere() {
+  #updateAtmosphere(weather) {
     const { scene, sun, hemi } = this.engine;
     const flash = this.flashAge < 1 ? flashEnvelope(this.flashAge) : 0;
     const stormColor = this.snowing ? SKY_SNOW : SKY_STORM;
 
-    this.skyColor.copy(SKY_CLEAR).lerp(stormColor, this.rainLevel).lerp(FLASH_SKY, flash * 0.35);
-    scene.background.copy(this.skyColor);
-    scene.fog.color.copy(this.skyColor);
+    const airM = weather?.airMoisture ?? 0.5;
+    const temp = weather?.temperature ?? 15;
+    const arid = clamp01((0.32 - airM) / 0.32);
+    const humid = clamp01((airM - 0.55) / 0.35);
+    const cold = clamp01((4 - temp) / 16);
 
-    sun.intensity = lerp(this.baseSun, this.baseSun * (this.snowing ? 0.55 : 0.35), this.rainLevel);
+    // Bazowe niebo z klimatu, potem deszcz/śnieg
+    this.skyColor.copy(SKY_CLEAR);
+    this.skyColor.lerp(SKY_ARID, arid * 0.65);
+    this.skyColor.lerp(SKY_HUMID, humid * 0.45 * (1 - arid));
+    this.skyColor.lerp(SKY_COLD, cold * 0.55);
+    this.skyColor.lerp(stormColor, this.rainLevel);
+    this.skyColor.lerp(FLASH_SKY, flash * 0.35);
+
+    scene.background.copy(this.skyColor);
+    if (scene.fog) {
+      scene.fog.color.copy(this.skyColor);
+      const fogNear = lerp(180, 90, this.rainLevel);
+      const fogFar = lerp(520, 280, this.rainLevel);
+      scene.fog.near = fogNear;
+      scene.fog.far = fogFar;
+    }
+
+    const aridDim = arid * 0.12;
+    sun.intensity = lerp(this.baseSun * (1 + arid * 0.15), this.baseSun * (this.snowing ? 0.55 : 0.35), this.rainLevel) - aridDim;
     hemi.intensity = lerp(this.baseHemi, this.baseHemi * 0.75, this.rainLevel) + flash * 1.5;
   }
 

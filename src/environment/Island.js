@@ -2,14 +2,15 @@ import * as THREE from 'three';
 import { CLIMATE, LAKES, SIM_SEED, Soil, SoilMode, SOIL_EVOLVE, WORLD } from '../config.js';
 import { fbm } from '../utils/noise.js';
 import { basinDigAt, basinWaterRadius, generateBasins, nearestBasin } from './lakes.js';
+import { WATER_COLOR, createWaterMaterial, tickWaterMaterial } from './waterMaterial.js';
 
 const SOIL_ORDER = [Soil.GRASSLAND, Soil.SAND, Soil.ROCK, Soil.WATER, Soil.WETLAND];
 const SOIL_COLORS = {
   [Soil.GRASSLAND]: 0x5f9e3d,
-  [Soil.SAND]: 0xdcc88e,
-  [Soil.ROCK]: 0x808086,
-  [Soil.WATER]: 0x7d7455,
-  [Soil.WETLAND]: 0x4a6b3a,
+  [Soil.SAND]: 0xe2c98a,
+  [Soil.ROCK]: 0x6e6f76,
+  [Soil.WATER]: 0x6a6550,
+  [Soil.WETLAND]: 0x3d5c38,
 };
 
 const IDX_GRASS = 0;
@@ -122,6 +123,50 @@ export class Island {
       }
     }
     return bonus;
+  }
+
+  /**
+   * Lokalna korekta temperatury (°C): jeziora/mokradła chłodzą, piasek/skała grzeją.
+   * Wysokość i las są dokładane w Climate.setLocal.
+   */
+  temperatureBonusAt(x, z) {
+    let delta = 0;
+    const near = nearestBasin(this.basins, x, z);
+    if (near && near.basin.fill > 0.08) {
+      const fillFactor = near.basin.fill ** LAKES.moistureFillPower;
+      const waterR = basinWaterRadius(near.basin);
+      const floodR = near.basin.radius * (1 + LAKES.wetlandFloodExtra * near.basin.fill);
+      const fall = LAKES.moistureFalloff;
+      if (near.dist < floodR + fall) {
+        const core = 1 - smoothstep(waterR, waterR + fall, near.dist);
+        delta -= CLIMATE.pondTempCooling * fillFactor * core;
+      }
+    }
+    const soil = this.soilAt(x, z);
+    if (soil === Soil.WATER && this.#isFreshInland(x, z)) {
+      delta = Math.min(delta, -CLIMATE.pondTempCooling * 0.9);
+    } else if (soil === Soil.WETLAND && this.#isFreshInland(x, z)) {
+      delta = Math.min(delta, -CLIMATE.wetlandTempCooling);
+    } else if (soil === Soil.SAND) {
+      delta += CLIMATE.sandTempWarming;
+    } else if (soil === Soil.ROCK) {
+      delta += CLIMATE.rockTempWarming;
+    }
+    const shore = this.#shore(x, z);
+    const band = CLIMATE.oceanSprayBand;
+    if (shore > LAND_LIMIT - band && shore < LAND_LIMIT + band * 0.5) {
+      const edge = 1 - Math.abs(shore - LAND_LIMIT) / band;
+      delta -= CLIMATE.oceanTempCooling * clamp01(edge);
+    }
+    for (let i = 0; i < this.puddles.length; i++) {
+      const p = this.puddles[i];
+      const d = Math.hypot(x - p.x, z - p.z);
+      if (d < p.radius + 5) {
+        const cool = CLIMATE.pondTempCooling * 0.35 * (1 - smoothstep(p.radius, p.radius + 5, d));
+        delta = Math.min(delta, -cool);
+      }
+    }
+    return delta;
   }
 
   setSoilMode(mode) {
@@ -599,13 +644,20 @@ export class Island {
   }
 
   #buildOcean() {
-    const geometry = new THREE.PlaneGeometry(this.extent * 2, this.extent * 2);
+    const size = this.extent * 3.2;
+    const geometry = new THREE.PlaneGeometry(size, size, 96, 96);
     geometry.rotateX(-Math.PI / 2);
-    const material = new THREE.MeshStandardMaterial({ color: 0x2f78a8, roughness: 0.25, metalness: 0.1 });
+    const material = createWaterMaterial({ color: WATER_COLOR, opacity: 0.92, roughness: 0.22, wave: 1 });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.receiveShadow = true;
     mesh.position.y = 0;
     return mesh;
+  }
+
+  /** Animacja fal oceanu / jezior (tylko wizual). */
+  tickWater(elapsed) {
+    tickWaterMaterial(this.ocean?.material, elapsed);
+    for (const mesh of this.lakeMeshes) tickWaterMaterial(mesh.material, elapsed);
   }
 
   /** Y lustra: przy fill=1 ≈ poziom brzegu misy (heightAt(środek)+depth). */
@@ -679,21 +731,12 @@ export class Island {
     }
     this.lakeMeshes = [];
 
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0x2f78a8,
-      roughness: 0.18,
-      metalness: 0.12,
-      transparent: true,
-      opacity: 0.78,
-      depthWrite: true,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
-
     for (const b of this.basins) {
       const geo = this.#buildBasinWaterGeometry(b);
-      const mesh = new THREE.Mesh(geo, mat.clone());
+      const mesh = new THREE.Mesh(
+        geo,
+        createWaterMaterial({ color: WATER_COLOR, opacity: 0.78, roughness: 0.16, metalness: 0.12, wave: 0.45 }),
+      );
       mesh.userData.basin = true;
       mesh.userData.lastFill = b.fill;
       mesh.visible = b.fill > 0.04 && geo.attributes.position.count > 3;

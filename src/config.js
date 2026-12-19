@@ -16,8 +16,8 @@ export const SoilMode = Object.freeze({
 });
 
 export const WORLD = Object.freeze({
-  islandRadius: 75,
-  terrainSegments: 240,
+  islandRadius: 92,
+  terrainSegments: 280,
   soilGridCell: 0.5,
 });
 

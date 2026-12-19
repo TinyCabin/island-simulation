@@ -51,8 +51,8 @@ flora.loadModels();
 engine.onFrame((delta, elapsed) => {
   simulation.update(delta);
   const visualDelta = simulation.paused ? 0 : delta * Math.min(simulation.speed, MAX_VISUAL_SPEED);
-  weatherSystem.update(delta, visualDelta, simulation.weather);
-  island.tickWater(elapsed);
+  weatherSystem.update(delta, visualDelta, simulation.weather, simulation.simTime);
+  island.tickWater(elapsed, weatherSystem.rainLevel);
   flora.render(store, simulation.weather, elapsed);
   leafFall.update(visualDelta, store, SPECIES, simulation.weather);
   ui.sync();

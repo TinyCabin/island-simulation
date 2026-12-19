@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
 
-const DROP_COUNT = 6000;
-const FLAKE_COUNT = 4000;
-const RAIN_AREA = 180;
-const RAIN_CEILING = 65;
+const DROP_COUNT = 7000;
+const FLAKE_COUNT = 4500;
+const RAIN_AREA = 220;
+const RAIN_CEILING = 78;
+const DAY_SECONDS = 96;
 const RAIN_FLOOR = 1;
 const BOLT_LIFETIME = 0.55;
 const FLASH_PEAK = 6000;
@@ -37,13 +39,17 @@ export class WeatherSystem {
     this.baseHemi = engine.hemi.intensity;
     this.skyColor = new THREE.Color();
     this.snowing = false;
+    this.simTime = 0;
+    this.sunDir = new THREE.Vector3();
 
+    this.#createSky();
     this.#createRain();
     this.#createSnow();
     this.#createFlashLight();
   }
 
-  update(delta, simDelta, weather) {
+  update(delta, simDelta, weather, simTime = 0) {
+    this.simTime = simTime;
     const precipOn = weather.raining || weather.precip > 0.25;
     const target = precipOn ? 1 : 0;
     this.rainLevel += (target - this.rainLevel) * Math.min(1, delta * 1.5);
@@ -53,6 +59,17 @@ export class WeatherSystem {
     this.#updateSnow(simDelta, weather);
     this.#updateLightning(delta);
     this.#updateAtmosphere(weather);
+  }
+
+  #createSky() {
+    this.sky = new Sky();
+    this.sky.scale.setScalar(6000);
+    this.engine.scene.add(this.sky);
+    const u = this.sky.material.uniforms;
+    u.turbidity.value = 6;
+    u.rayleigh.value = 1.4;
+    u.mieCoefficient.value = 0.005;
+    u.mieDirectionalG.value = 0.8;
   }
 
   strike(target) {
@@ -213,26 +230,43 @@ export class WeatherSystem {
     const humid = clamp01((airM - 0.55) / 0.35);
     const cold = clamp01((4 - temp) / 16);
 
-    // Bazowe niebo z klimatu, potem deszcz/śnieg
+    // Wizualny dzień/noc — bez wpływu na symulację klimatu
+    const dayPhase = ((this.simTime / DAY_SECONDS) % 1 + 1) % 1;
+    const elev = Math.cos(dayPhase * Math.PI * 2); // t=0 → południe
+    const daylight = clamp01(elev * 0.7 + 0.38); // noc nadal czytelna
+    const theta = (dayPhase * Math.PI * 2) - Math.PI * 0.15;
+    this.sunDir.set(Math.cos(theta), Math.max(0.04, elev * 0.92 + 0.08), Math.sin(theta) * 0.55).normalize();
+    sun.position.copy(this.sunDir).multiplyScalar(180);
+
+    if (this.sky) {
+      const u = this.sky.material.uniforms;
+      u.sunPosition.value.copy(this.sunDir);
+      u.turbidity.value = lerp(5 + arid * 4, 18, this.rainLevel) + cold * 2;
+      u.rayleigh.value = lerp(1.5, 0.35, this.rainLevel + (1 - daylight) * 0.4);
+    }
+
     this.skyColor.copy(SKY_CLEAR);
     this.skyColor.lerp(SKY_ARID, arid * 0.65);
     this.skyColor.lerp(SKY_HUMID, humid * 0.45 * (1 - arid));
     this.skyColor.lerp(SKY_COLD, cold * 0.55);
     this.skyColor.lerp(stormColor, this.rainLevel);
+    this.skyColor.multiplyScalar(0.35 + 0.65 * daylight);
     this.skyColor.lerp(FLASH_SKY, flash * 0.35);
 
-    scene.background.copy(this.skyColor);
+    // Sky shader fills the dome; fog/horizon still follow climate
+    scene.background = null;
     if (scene.fog) {
       scene.fog.color.copy(this.skyColor);
-      const fogNear = lerp(180, 90, this.rainLevel);
-      const fogFar = lerp(520, 280, this.rainLevel);
+      const fogNear = lerp(210, 100, this.rainLevel) * (0.85 + 0.15 * daylight);
+      const fogFar = lerp(640, 300, this.rainLevel);
       scene.fog.near = fogNear;
       scene.fog.far = fogFar;
     }
 
     const aridDim = arid * 0.12;
-    sun.intensity = lerp(this.baseSun * (1 + arid * 0.15), this.baseSun * (this.snowing ? 0.55 : 0.35), this.rainLevel) - aridDim;
-    hemi.intensity = lerp(this.baseHemi, this.baseHemi * 0.75, this.rainLevel) + flash * 1.5;
+    const daySun = this.baseSun * (0.18 + 0.82 * daylight);
+    sun.intensity = lerp(daySun * (1 + arid * 0.15), daySun * (this.snowing ? 0.55 : 0.35), this.rainLevel) - aridDim;
+    hemi.intensity = lerp(this.baseHemi * (0.35 + 0.65 * daylight), this.baseHemi * 0.55, this.rainLevel) + flash * 1.5;
   }
 
   #updateLightning(delta) {
@@ -260,7 +294,7 @@ export class WeatherSystem {
   }
 
   #spawnBolt(target) {
-    const start = new THREE.Vector3(target.x + randomIn(-6, 6), 60, target.z + randomIn(-6, 6));
+    const start = new THREE.Vector3(target.x + randomIn(-8, 8), 82, target.z + randomIn(-8, 8));
     const mainPath = this.#jag(start, target, 6, 5);
 
     const group = new THREE.Group();

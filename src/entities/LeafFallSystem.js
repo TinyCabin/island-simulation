@@ -3,7 +3,7 @@ import { Stage } from '../config.js';
 import { F, STRIDE } from '../simulation/PlantStore.js';
 import { createLeafTexture } from './leafTexture.js';
 
-const CAPACITY = 900;
+const CAPACITY = 1400;
 
 /**
  * Spadające liście jako billboardy z teksturą (nie punkty).
@@ -15,6 +15,7 @@ export class LeafFallSystem {
     this.life = new Float32Array(CAPACITY);
     this.maxLife = new Float32Array(CAPACITY);
     this.spin = new Float32Array(CAPACITY);
+    this.baseScale = new Float32Array(CAPACITY);
     this.spinAxis = new Float32Array(CAPACITY * 3);
     this.vel = new Float32Array(CAPACITY * 3);
     this.spawnAcc = 0;
@@ -72,7 +73,7 @@ export class LeafFallSystem {
       const hue = data[b + F.HUE];
       const dropPressure = (1 - leaf) * 1.5 + hue * 1.0 + Math.max(0, wind - 0.5) * 0.9;
       if (dropPressure < 0.22) continue;
-      const n = Math.min(3, Math.floor(dropPressure * step * 2.8));
+      const n = Math.min(5, Math.floor(dropPressure * step * 3.4));
       if (n <= 0) continue;
 
       const x = data[b + F.X];
@@ -95,7 +96,8 @@ export class LeafFallSystem {
       z + (Math.random() - 0.5) * 1.4,
     );
     this.dummy.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
-    this.dummy.scale.setScalar(0.7 + Math.random() * 0.6);
+    this.baseScale[i] = 0.7 + Math.random() * 0.6;
+    this.dummy.scale.setScalar(this.baseScale[i]);
     this.dummy.updateMatrix();
     this.mesh.setMatrixAt(i, this.dummy.matrix);
     this.mesh.setColorAt(i, color);
@@ -150,9 +152,10 @@ export class LeafFallSystem {
       deltaQ.setFromAxisAngle(this.axis, this.spin[i] * dt);
       quat.premultiply(deltaQ);
 
+      const fade = 1 - Math.max(0, (this.life[i] / this.maxLife[i]) - 0.72) / 0.28;
       this.dummy.position.copy(pos);
       this.dummy.quaternion.copy(quat);
-      this.dummy.scale.copy(scl);
+      this.dummy.scale.setScalar(this.baseScale[i] * Math.max(0.15, fade));
       this.dummy.updateMatrix();
 
       // Kompaktuj żywe
@@ -166,6 +169,7 @@ export class LeafFallSystem {
         this.life[w] = this.life[i];
         this.maxLife[w] = this.maxLife[i];
         this.spin[w] = this.spin[i];
+        this.baseScale[w] = this.baseScale[i];
         this.spinAxis[w * 3] = this.spinAxis[o];
         this.spinAxis[w * 3 + 1] = this.spinAxis[o + 1];
         this.spinAxis[w * 3 + 2] = this.spinAxis[o + 2];

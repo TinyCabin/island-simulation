@@ -48,6 +48,7 @@ export class FloraSystem {
     this.leanAxisSmooth = new THREE.Vector3(0, 0, -1);
     this.yawQuat = new THREE.Quaternion();
     this.leanQuat = new THREE.Quaternion();
+    this.crownLean = new THREE.Quaternion();
     this.matrix = new THREE.Matrix4();
     this.local = new THREE.Matrix4();
     this.partMatrix = new THREE.Matrix4();
@@ -145,14 +146,16 @@ export class FloraSystem {
           color = crown;
           if (part.kind === 'crown' && stage !== Stage.SEED) {
             // Tylko ulistnienie znika — szkielet gałęzi zostaje
-            const breathe = 1 + 0.03 * Math.sin(elapsed * 1.3 + id * 0.5);
+            const breathe = 1 + 0.035 * Math.sin(elapsed * 1.3 + id * 0.5);
+            const crownSway = sway * (0.04 + 0.06 * this.smoothWindSpeed) * leaf;
             this.cropScale.set(leaf * cx * breathe, leaf * cy * breathe, leaf * cz * breathe);
             this.cropOffset.set(
               part.pivot.x * (1 - this.cropScale.x),
-              part.pivot.y * (1 - this.cropScale.y) + 0.01 * sway,
+              part.pivot.y * (1 - this.cropScale.y) + 0.02 * sway + crownSway,
               part.pivot.z * (1 - this.cropScale.z),
             );
-            this.local.compose(this.cropOffset, IDENTITY_QUAT, this.cropScale);
+            this.crownLean.setFromAxisAngle(this.leanAxisSmooth, crownSway * 1.4);
+            this.local.compose(this.cropOffset, this.crownLean, this.cropScale);
             this.partMatrix.multiplyMatrices(this.matrix, this.local);
             matrix = this.partMatrix;
           }

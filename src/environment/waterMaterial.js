@@ -26,6 +26,7 @@ export function createWaterMaterial({
   });
   mat.userData.uTime = { value: 0 };
   mat.userData.uWave = { value: wave };
+  mat.userData.baseColor = new THREE.Color(color);
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = mat.userData.uTime;
@@ -40,8 +41,9 @@ uniform float uWave;`,
       '#include <begin_vertex>',
       `#include <begin_vertex>
 transformed.y += uWave * (
-  sin(transformed.x * 0.12 + uTime * 1.1) * 0.11
-  + cos(transformed.z * 0.1 + uTime * 0.85) * 0.08
+  sin(transformed.x * 0.1 + uTime * 1.15) * 0.14
+  + cos(transformed.z * 0.09 + uTime * 0.9) * 0.1
+  + sin((transformed.x + transformed.z) * 0.05 + uTime * 0.55) * 0.06
 );`,
     );
   };
@@ -49,6 +51,9 @@ transformed.y += uWave * (
   return mat;
 }
 
-export function tickWaterMaterial(mat, time) {
+export function tickWaterMaterial(mat, time, storm = 0) {
   if (mat?.userData?.uTime) mat.userData.uTime.value = time;
+  if (mat?.userData?.baseColor) {
+    mat.color.copy(mat.userData.baseColor).lerp(new THREE.Color(0x1a3a4a), Math.min(1, storm) * 0.45);
+  }
 }

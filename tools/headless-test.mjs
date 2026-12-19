@@ -266,7 +266,7 @@ console.log('\n=== H) Gleba: ewolucja, canPlantAt, memento ===');
   island.evolveSoil(50, { soilMoisture: 1, windSpeed: 0, coverAt: () => 1 });
   assert('Water nie zmienia typu', island.soilGrid[waterI] === waterBefore);
 
-  assert('canPlantAt false daleko w morzu', island.canPlantAt(80, 0) === false);
+  assert('canPlantAt false daleko w morzu', island.canPlantAt(island.radius * 1.2, 0) === false);
   if (island.basins[0]) {
     const b = island.basins[0];
     assert('canPlantAt false w misie jeziora', island.canPlantAt(b.x, b.z) === false);

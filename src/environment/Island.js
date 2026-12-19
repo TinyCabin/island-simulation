@@ -655,9 +655,9 @@ export class Island {
   }
 
   /** Animacja fal oceanu / jezior (tylko wizual). */
-  tickWater(elapsed) {
-    tickWaterMaterial(this.ocean?.material, elapsed);
-    for (const mesh of this.lakeMeshes) tickWaterMaterial(mesh.material, elapsed);
+  tickWater(elapsed, storm = 0) {
+    tickWaterMaterial(this.ocean?.material, elapsed, storm);
+    for (const mesh of this.lakeMeshes) tickWaterMaterial(mesh.material, elapsed, storm);
   }
 
   /** Y lustra: przy fill=1 ≈ poziom brzegu misy (heightAt(środek)+depth). */
